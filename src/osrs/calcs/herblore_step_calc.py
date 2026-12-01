@@ -10,6 +10,7 @@ from psycopg2.errors import UndefinedTable
 from psycopg2.extras import RealDictCursor
 
 from src.osrs.item_properties import osrsItemProperties
+from src.osrs.price_store import fetch_latest_prices
 from src.util.sql_helper import (
     init_psql_connection,
     create_cursor,
@@ -413,12 +414,7 @@ class HerbloreStepCalc:
 
         # 5min table → populates latest_5min_* and derived latest_15min_*
         try:
-            rows_5 = fetch_top(
-                cursor=cursor, connection=conn,
-                database="osrs", schema_name="prices",
-                table_name=f"{item_id}_5min",
-                sort_col="timestamp", limit=3,
-            )
+            rows_5 = fetch_latest_prices(cursor, item_id, "5min", limit=3)
         except UndefinedTable:
             conn.rollback()
             rows_5 = []
@@ -449,12 +445,7 @@ class HerbloreStepCalc:
 
         # 1h table → populates latest_1h_* and derived latest_3h_*
         try:
-            rows_1h = fetch_top(
-                cursor=cursor, connection=conn,
-                database="osrs", schema_name="prices",
-                table_name=f"{item_id}_1h",
-                sort_col="timestamp", limit=3,
-            )
+            rows_1h = fetch_latest_prices(cursor, item_id, "1h", limit=3)
         except UndefinedTable:
             conn.rollback()
             rows_1h = []

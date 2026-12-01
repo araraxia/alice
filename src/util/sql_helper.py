@@ -878,9 +878,13 @@ def add_update_record(
     values: list,
     conflict_target: list = ["primary_key_id"],
     on_conflict: str = "DO UPDATE SET",
+    commit: bool = True,
 ) -> bool:
     """
     Adds or updates a single record in a specified database table.
+    With commit=False the caller owns the transaction: nothing is committed
+    and nothing is rolled back on error (the exception is re-raised so the
+    caller can roll back to its own savepoint).
     Args:
         - database (str): The name of the database.
         - schema (str): The schema where the target table resides.
@@ -956,9 +960,11 @@ def add_update_record(
 
     try:
         cursor.execute(query, values)
-        connection.commit()
+        if commit:
+            connection.commit()
     except Exception:
-        connection.rollback()
+        if commit:
+            connection.rollback()
         raise
 
 

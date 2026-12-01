@@ -6,6 +6,7 @@ from src.util.sql_helper import (
     get_filtered_records
 )
 from src.util.independant_logger import Logger
+from src.osrs.price_store import fetch_latest_prices, fetch_prices_between
 from psycopg2.errors import UndefinedTable
 from functools import wraps
 from datetime import datetime
@@ -267,15 +268,7 @@ class osrsItemProperties:
         table_name = f"{str(self.item_id)}_latest"
 
         try:
-            latest_price = fetch_top(
-                cursor=self.cursor,
-                connection=self.conn,
-                database=DB_NAME,
-                schema_name=PRICE_SCHEMA,
-                table_name=table_name,
-                sort_col=PK_COLUMN,
-                limit=3,
-            )
+            latest_price = fetch_latest_prices(self.cursor, self.item_id, "latest", limit=3)
         except UndefinedTable:
             logger.warning(f"Price table '{table_name}' does not exist.")
             self.conn.rollback()
@@ -343,15 +336,7 @@ class osrsItemProperties:
         table_name = f"{str(self.item_id)}_5min"
 
         try:
-            latest_5min_records = fetch_top(
-                cursor=self.cursor,
-                connection=self.conn,
-                database=DB_NAME,
-                schema_name=PRICE_SCHEMA,
-                table_name=table_name,
-                sort_col=PK_COLUMN,
-                limit=3,
-            )
+            latest_5min_records = fetch_latest_prices(self.cursor, self.item_id, "5min", limit=3)
         except UndefinedTable:
             logger.warning(f"Price table '{table_name}' does not exist.")
             self.conn.rollback()
@@ -432,15 +417,7 @@ class osrsItemProperties:
         table_name = f"{str(self.item_id)}_1h"
 
         try:
-            prices_1h = fetch_top(
-                cursor=self.cursor,
-                connection=self.conn,
-                database=DB_NAME,
-                schema_name=PRICE_SCHEMA,
-                table_name=table_name,
-                sort_col=PK_COLUMN,
-                limit=3,
-            )
+            prices_1h = fetch_latest_prices(self.cursor, self.item_id, "1h", limit=3)
         except UndefinedTable:
             logger.warning(f"Price table '{table_name}' does not exist.")
             self.conn.rollback()
@@ -550,46 +527,24 @@ class osrsItemProperties:
         if end_date is None:
             end_date = datetime.now()
 
-        if table_type in ["5min", "1h"]:
-            # Convert dates to datetime objects for PostgreSQL timestamp column
-            start_dt = prepare_datetime_for_timestamp_column(start_date)
-            end_dt = prepare_datetime_for_timestamp_column(end_date)
-        else:
-            # "latest" table uses Unix timestamps in milliseconds (int4/bigint)
-            start_dt = prepare_datetime_for_unix_ms_column(start_date)
-            end_dt = prepare_datetime_for_unix_ms_column(end_date)
-
+        # All three table types are filtered on the "timestamp" column (naive local
+        # time). Previously "latest" passed Unix-ms integers here, which Postgres
+        # rejected (timestamp > bigint), so latest-range queries always failed.
+        start_dt = prepare_datetime_for_timestamp_column(start_date)
+        end_dt = prepare_datetime_for_timestamp_column(end_date)
 
         # Validate date range
         if start_dt >= end_dt:
             raise ValueError("start_date must be before end_date")
 
-        # Construct table name
-        table_name = f"{self.item_id}_{table_type}"
-
-        # Build the SQL Filter
-        filters = [
-            {"logic": "AND", "rules": [
-                {"property": PK_COLUMN, "operator": "greater_than", "value": start_dt, "logic": "AND"},
-                {"property": PK_COLUMN, "operator": "less_than", "value": end_dt, "logic": "AND"}
-            ]}
-        ]
-        
-        # Execute the SQL query
         try:
-            logger.debug(f"Executing filtered records query on table: {table_name} with filters: {filters}")
-            records = get_filtered_records(
-                cursor=self.cursor,
-                connection=self.conn,
-                database=DB_NAME,
-                schema_name=PRICE_SCHEMA,
-                table_name=table_name,
-                filters=filters,
-                sort_by=PK_COLUMN,
-                descending=sort_desc,
-                nulls_last=True,
+            logger.debug(
+                f"Fetching {table_type} prices for item {self.item_id} between {start_dt} and {end_dt}"
             )
-            logger.debug(f"Retrieved {len(records)} records from table: {table_name}")
+            records = fetch_prices_between(
+                self.cursor, self.item_id, table_type, start_dt, end_dt, descending=sort_desc
+            )
+            logger.debug(f"Retrieved {len(records)} {table_type} records for item {self.item_id}")
             return records[:limit] if limit is not None else records
         except Exception as e:
             logger.error(f"Error fetching prices between dates: {e}", exc_info=True)
