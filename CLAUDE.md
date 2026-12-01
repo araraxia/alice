@@ -63,7 +63,9 @@ PostgreSQL 17 (PGDG packages) on port 5454, data at `/mnt/ssd/postgresql/17/main
 - **osrs** — `items.map` (item ID → name/properties), `herblore.*`, and OSRS price history in schema `market` (defined in `maintenance/sql/001_market_schema.sql`):
   - `market.latest` (one row per item per *change*; repeats are not stored; 30-day retention), `market.p5min`, `market.p1h` — TimescaleDB hypertables with columnstore compression. 5min/1h rows are keyed on the API's window start timestamp, so upserts are idempotent.
   - `market.latest_state` (last stored `highTime`/`lowTime` per item, used to skip unchanged rows) and `market.fetched_windows` (tracks the gap-filler's re-fetched 5min/1h windows).
-  - **Legacy:** schema `prices` still holds one table per item per timeframe (`prices."<item_id>_latest"`, `"<item_id>_5min"`, `"<item_id>_1h"`, ~13.6k tables, ~220 GB, `BIGINT` numeric columns). The writer still dual-writes these. They are scheduled for removal (rename to `prices_old`, then drop).
+  - Data ranges: `latest` is a rolling 30 days (compressed after 2 days); `p5min` (compressed after 7 days) and `p1h` (after 30 days) run from 2025-09-15 and are kept indefinitely. Expected growth is about 1.5 GB/year. About 10% of historical `p5min` windows before the 2026-12-01 cut-over are gaps.
+  - The old per-item tables in schema `prices` (`prices."<item_id>_<latest|5min|1h>"`, 13,622 tables, 224 GB) were **dropped on 2026-12-01 with no copy kept**. Do not reintroduce per-item tables.
+  - `market._backfill_progress` / `market._fix_progress` are migration leftovers and safe to drop.
 - **server** — `notification.*`
 
 The `postgres` superuser has no password (local `sudo -u postgres psql` only). `pg_hba.conf` allows password logins from localhost and the LAN (`192.168.1.0/24`) only. Server tuning for the price ingest is in `/etc/postgresql/17/main/conf.d/` (`checkpoint_timeout=15min`, `max_wal_size=4GB`, `wal_compression=lz4`, `shared_buffers=512MB`).
@@ -72,7 +74,7 @@ All DB access goes through `src/util/sql_helper.py` (50KB) — connection manage
 
 ### OSRS Price Ingest
 
-`src/scripts/get_osrs_item_prices.py`, run from the `alice` user's crontab (`--update-latest-prices` every minute, `--update-5min-prices` every 5 min, `--update-1h-prices` hourly). Every job is wrapped in `flock -w 50 /run/lock/osrs_prices.lock`, so runs queue instead of overlapping. Each run writes each endpoint to `market.*` as one SQL statement inside a single transaction (`synchronous_commit` off). A gap-filler re-fetches missing 5min windows (2h lookback) and 1h windows (24h lookback), at most 6 per run. If the `market` write fails, the run falls back to writing the legacy tables only.
+`src/scripts/get_osrs_item_prices.py`, run from the `alice` user's crontab (`--update-latest-prices` every minute, `--update-5min-prices` every 5 min, `--update-1h-prices` hourly). Every job is wrapped in `flock -w 50 /run/lock/osrs_prices.lock`, so runs queue instead of overlapping. Each endpoint is written to `market.*` as one SQL statement, then committed. After that, a gap-filler re-fetches missing 5min windows (2h lookback) and 1h windows (24h lookback), at most 6 per run. `--no-validate` is still accepted as a hidden no-op so that old crontab lines keep working.
 
 `maintenance/` holds one-off tooling: `sql/002_legacy_migration_procedures.sql` (backfill procedures, already applied) and `refetch_1h.py` (resumable re-fetch of the 1h history from the wiki API, run as systemd unit `osrs-refetch-1h`).
 
@@ -82,7 +84,7 @@ All DB access goes through `src/util/sql_helper.py` (50KB) — connection manage
 
 ### OSRS Module (`src/osrs/`)
 
-- `price_store.py` — read API for price history: `fetch_latest_prices` / `fetch_prices_between`. Returns the same dict keys and naive US/Eastern timestamps as the old tables. Reads `market.*` by default; set `OSRS_PRICE_BACKEND=legacy` (in the `alice.service` environment) to read the legacy `prices` tables instead. For 5min/1h data, `timestamp` is the price window start, not the poll time.
+- `price_store.py` — read API for price history: `fetch_latest_prices` / `fetch_prices_between`. Reads `market.*` and returns dicts with naive US/Eastern timestamps. For 5min/1h data, `timestamp` is the price window start, not the poll time.
 - `item_properties.py` — core item data + matplotlib graph generation (price line graphs, volume bar graphs returned as base64 for web embedding); reads prices through `price_store`
 - `get_item_data.py` — fetches from OSRS Wiki Real-time Prices API (headers in `conf/osrs_wiki_headers.json`)
 - `item_search.py` — fuzzy item search via rapidfuzz
