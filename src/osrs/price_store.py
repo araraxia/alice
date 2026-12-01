@@ -1,23 +1,13 @@
 """
-Read access to OSRS item price history.
+Read access to OSRS item price history in the TimescaleDB hypertables
+market.latest / market.p5min / market.p1h (keyed on (item_id, "timestamp")).
 
-Two storage backends exist while the migration settles:
-- "market": TimescaleDB hypertables market.latest / market.p5min / market.p1h
-            (one table per granularity, keyed on (item_id, "timestamp")).
-- "legacy": one table per item and granularity, prices."<item_id>_<type>".
-
-Rows come back as dicts with the same keys either way. "timestamp" is a naive
-datetime in US/Eastern local time, which is what the legacy tables always held.
-
-To read from the legacy tables again, set OSRS_PRICE_BACKEND=legacy in the
-environment of the process (or change PRICE_BACKEND below).
+Rows come back as dicts. "timestamp" is a naive datetime in US/Eastern local time
+(stored as timestamptz); for 5min/1h it is the start of the price window.
 """
-
-import os
 
 from psycopg2 import sql
 
-PRICE_BACKEND = os.environ.get("OSRS_PRICE_BACKEND", "market")
 LOCAL_TZ = "US/Eastern"
 
 TABLE_TYPES = ("latest", "5min", "1h")
@@ -31,46 +21,36 @@ _COLUMNS = {
 }
 
 
-def _query(table_type: str, item_id: int, with_range: bool, descending: bool, with_limit: bool):
+def _query(table_type: str, with_range: bool, descending: bool, with_limit: bool) -> sql.Composed:
     if table_type not in TABLE_TYPES:
         raise ValueError(f"table_type must be one of {TABLE_TYPES}, got '{table_type}'")
-    item_id = int(item_id)
-    cols = sql.SQL(", ").join(sql.SQL("t.") + sql.Identifier(c) for c in _COLUMNS[table_type])
     tz = sql.Literal(LOCAL_TZ)
-
-    if PRICE_BACKEND == "legacy":
-        ts_out = sql.SQL('t."timestamp"')
-        source = sql.SQL("prices.{} AS t").format(sql.Identifier(f"{item_id}_{table_type}"))
-        where = sql.SQL("TRUE")
-        start, end = sql.SQL("%(start)s::timestamp"), sql.SQL("%(end)s::timestamp")
-    else:
-        # Stored as timestamptz; hand back naive local time like the legacy tables.
-        # WHERE/ORDER BY use the raw column so TimescaleDB can scan chunks in order.
-        ts_out = sql.SQL('(t."timestamp" AT TIME ZONE {})').format(tz)
-        source = sql.SQL("market.{} AS t").format(sql.Identifier(_MARKET_TABLES[table_type]))
-        where = sql.SQL("t.item_id = %(item_id)s")
-        start = sql.SQL("(%(start)s::timestamp AT TIME ZONE {})").format(tz)
-        end = sql.SQL("(%(end)s::timestamp AT TIME ZONE {})").format(tz)
-
+    where = sql.SQL("t.item_id = %(item_id)s")
     if with_range:
-        where = sql.SQL('{} AND t."timestamp" > {} AND t."timestamp" < {}').format(where, start, end)
-
-    query = sql.SQL('SELECT {ts} AS "timestamp", {cols} FROM {src} WHERE {where} '
-                    'ORDER BY t."timestamp" {order}{limit}').format(
-        ts=ts_out,
-        cols=cols,
-        src=source,
+        # naive bounds are local wall time; compare against the raw timestamptz column
+        where = sql.SQL(
+            '{} AND t."timestamp" > (%(start)s::timestamp AT TIME ZONE {tz})'
+            ' AND t."timestamp" < (%(end)s::timestamp AT TIME ZONE {tz})'
+        ).format(where, tz=tz)
+    # WHERE/ORDER BY use the raw column so TimescaleDB can scan chunks in order.
+    return sql.SQL(
+        'SELECT (t."timestamp" AT TIME ZONE {tz}) AS "timestamp", {cols} '
+        "FROM market.{table} AS t WHERE {where} "
+        'ORDER BY t."timestamp" {order}{limit}'
+    ).format(
+        tz=tz,
+        cols=sql.SQL(", ").join(sql.SQL("t.") + sql.Identifier(c) for c in _COLUMNS[table_type]),
+        table=sql.Identifier(_MARKET_TABLES[table_type]),
         where=where,
         order=sql.SQL("DESC" if descending else "ASC"),
         limit=sql.SQL(" LIMIT %(limit)s") if with_limit else sql.SQL(""),
     )
-    return query, item_id
 
 
 def fetch_latest_prices(cursor, item_id: int, table_type: str, limit: int = 3) -> list[dict]:
     """Newest `limit` rows for one item, newest first."""
-    query, item_id = _query(table_type, item_id, with_range=False, descending=True, with_limit=True)
-    cursor.execute(query, {"item_id": item_id, "limit": int(limit)})
+    query = _query(table_type, with_range=False, descending=True, with_limit=True)
+    cursor.execute(query, {"item_id": int(item_id), "limit": int(limit)})
     return [dict(r) for r in cursor.fetchall()]
 
 
@@ -81,6 +61,6 @@ def fetch_prices_between(cursor, item_id: int, table_type: str, start, end,
     datetimes in US/Eastern local time (as produced by
     item_properties.prepare_datetime_for_timestamp_column).
     """
-    query, item_id = _query(table_type, item_id, with_range=True, descending=descending, with_limit=False)
-    cursor.execute(query, {"item_id": item_id, "start": start, "end": end})
+    query = _query(table_type, with_range=True, descending=descending, with_limit=False)
+    cursor.execute(query, {"item_id": int(item_id), "start": start, "end": end})
     return [dict(r) for r in cursor.fetchall()]
