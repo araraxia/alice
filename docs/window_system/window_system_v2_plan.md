@@ -50,7 +50,7 @@ This is a draft. Lesson 1 moves your own version into `CLAUDE.md`.
 Each lesson leaves the site working. The old system keeps running until Lesson 9.
 
 | # | Lesson | You'll write | Checkpoint |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 0 | **Setup** | A `window-system-v2` branch, plus a manual test checklist of current behaviour: open/close/drag/Escape/taskbar for each window, on desktop and phone | The checklist exists, and it doubles as your regression test |
 | 1 | **Principles** | A "Window System" section in `CLAUDE.md` with your edited rules | You agree with every rule, and any you rejected are cut |
 | 2 | **Frame and sizes** | The `templates/partials/_window.html` macro and `static/css/windows.css` with the size presets and fit-to-screen limits | One partial renders through the macro and looks the same as before |
