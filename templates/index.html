@@ -596,6 +596,30 @@
           });
         }
 
+        // Desktop icons open on double-click with a mouse, but on a single tap
+        // for touch/pen input, where double-tapping is awkward (and often zooms)
+        const prefersSingleTap = window.matchMedia("(hover: none) and (pointer: coarse)");
+        function onDesktopIconActivate(button, handler) {
+          let lastPointerType = null;
+          button.addEventListener("pointerdown", (e) => {
+            lastPointerType = e.pointerType;
+          });
+          const isTouchInput = () =>
+            lastPointerType
+              ? lastPointerType === "touch" || lastPointerType === "pen"
+              : prefersSingleTap.matches;
+          button.addEventListener("click", (e) => {
+            if (isTouchInput()) {
+              e.preventDefault();
+              handler(e);
+            }
+          });
+          button.addEventListener("dblclick", (e) => {
+            e.preventDefault();
+            if (!isTouchInput()) handler(e);
+          });
+        }
+
         if (osrsButton) {
           // Lazily load the OSRS window scripts once, on first hover or focus
           let osrsScriptsPromise = null;
@@ -641,8 +665,7 @@
             await window.osrsWindow.open();
           };
 
-          osrsButton.addEventListener("dblclick", async (e) => {
-            e.preventDefault();
+          onDesktopIconActivate(osrsButton, async () => {
             await openOsrsWindow();
             osrsButton.blur();
           });
@@ -714,10 +737,7 @@
             await openOrFocus(window.minecraftWindowInstance, "minecraft-window");
             minecraftButton.blur();
           };
-          minecraftButton.addEventListener("dblclick", (e) => {
-            e.preventDefault();
-            openMinecraftWindow();
-          });
+          onDesktopIconActivate(minecraftButton, openMinecraftWindow);
           minecraftButton.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
               e.preventDefault();
