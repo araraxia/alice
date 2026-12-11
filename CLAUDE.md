@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Alice is a personal Flask/WSGI web server and automation platform. Live at https://araxia.xyz/. It serves a retro Windows 98-styled UI, aggregates live OSRS item price data into PostgreSQL/TimescaleDB, hosts a blog, and runs personal automations.
+Alice is a personal Flask/WSGI web server and automation platform. Live at https://araxia.xyz/. It serves a retro Windows 98-styled UI, aggregates live OSRS item price data into PostgreSQL/TimescaleDB, hosts a blog, and runs personal automations. It will also host an organized artwork profile, along with a picture catalogue of my cat, Shrimp.
 
 ## Running & Development
 
@@ -105,3 +105,46 @@ Retro Windows 98 aesthetic. Key JS modules: `drag_window.js` / `open_window.js` 
 ## Environment
 
 Public env vars are in `.env_public` (GE tax rate, Zahur fee, alchemy chances). Secrets live in `conf/cred/` (git-ignored, dir 700 / files 600, owner `alice`): `psql.json` (DB host/port/user/password), `secret_key.pkl`, `minecraft_rcon.json` (RCON to the Minecraft server at 192.168.1.50 — Minecraft is not hosted on this machine), `gcloud_service.json`. Python 3.13 (venv at `.venv`, interpreter from `/opt/python3.13`). Optional services: Memcached (rate limiting), Google Cloud Storage (backups), Discord.py (webhook integration).
+
+## Window System
+
+The website contains a modular window container system where HTML containers exist as windows that can be opened, closed, moved, minimized and re-opened. Windows can be focused where the are brought to front and are the target of any keybinds, such as pressing escape to close a window. Focused windows and unfocused windows are stylized differently. Windows tie into the menu bar system and the focus status tie together.
+
+**Rules**:
+
+1. There is one method to open a window: `windows.open(type, opts)`. If alternative methods are needed, then the windows.open() method needs to be expanded to accomodate the new feature.
+2. State lives on the object. No `xxxInstance` / `openStates` globals, no asking the DOM "is it open?".
+3. Scope every lookup to the window. Code inside a window or widget finds elements from its own root, never from `document`.
+   - Use `data-ref` for named elements and look them up once per mount: `const ui = refs(el)`, then `ui.familyFilter`. Use classes for styling and for repeated elements.
+   - Don't put `id` attributes in window content. When HTML requires one (`label for`, `aria-*`, `datalist`, SVG `url(#…)`), generate it per instance: `${win.id}-name`. Prefer avoiding it, e.g. wrap inputs in their `<label>`.
+   - Data-derived identifiers go in `data-*` attributes (`data-item-id`), not `id`.
+   - Ids are allowed only on page-level singletons outside windows (taskbar, desktop icons, background canvas).
+   - This applies to single-instance windows too: a stale callback from a closed instance must never touch the new one.
+4. Everything a window adds is removable: { signal } on every listener.
+5. HTML declares behavior; one delegated listener handles it. Buttons get attributes, not their own handlers.
+   - Vocabulary: `data-opens="type"`, `data-window-close`, `data-window-minimize`, `data-desktop-icon`, `data-widget="name"`. Adding one is a design decision, not a convenience.
+   - An attribute names one action and one target. Conditions, sequences or computed values belong in a widget.
+   - Extra data rides on the opener (`data-item-id`) and the type's `define()` reads it from `opts.opener`. No `onclick-"..."` attributes.
+   - Widgets never call `stopPropagation()`; use `preventDefault()` and wiring skips `defaultPrevented` events.
+   - Use real `<button type="button">` elements so keyboard and form behaviour come for free.
+6. Prefer configuration to code: a new window is a define() entry, and sizes are presets or { width, height } that fit to screen to prevent sizes being ignored.
+7. A widget is a mount(el, ctx) that returns cleanup to prevent inline partial `<script>`s that never clean up. A widget is anything with listeners or times that live inside a window.
+8. Components talk through events and public methods, rather than scripts reaching into window internals.
+9. The manager builds the frame; partials return content only.
+   - The frame is the outer window, the title bar (icon, title, minimise/close) and the empty body box. Content is anything inside the body.
+   - Title bar contents come from `define()` options (`title`, `icon`, `closable`); runtime changes go through `win.setTitle()`. Content never edits the title bar.
+   - Windows built in JS (`{ html }`) get the same frame through the same code path.
+   - Menu bars and status bars are content until several windows share one.
+10. Design for touch first; mouse support follows.
+    - Input: pointer events only (no `mouse*`/`touch*` listeners). Drag handles get `touch-action: none` and use `setPointerCapture`; Handle `pointercancel` like `pointerup`; ignore non-primary pointers.
+    - Hover, right-click and double-click are never the only way to do something.
+    - Tap targets are at least 44px under `(pointer: coarse)`; enlarge the hit area, not the visible Win98 control.
+    - Use `dvh`, not `vh`. Windows are clamped so the title bar stays reachable after drags, resizes and rotation.
+    - Done means tested on a real phone (portrait and landscape), not only in DevTools device mode.
+11. Reopening never duplicates by accident. Opening a type that is already open (or still loading) focuses and returns the existing instance.
+    - Duplicates are opt-in per type: `allowMultiple: true`, with `maxInstances` as a safety cap and `stagger` for offset copies.
+    - `onReopen: "replace"` closes the existing instance and opens a fresh one instead of focusing it.
+    - `disableOpener: true` disables the opening button while the window is open; it's off by default because focusing already prevents duplicates.
+
+**Escape**: Escape closes the active window if it's closable; otherwise it does nothing.
+**Modules**: ES Modules plus a single window.windows bridge for inline template scripts.

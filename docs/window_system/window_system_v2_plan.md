@@ -53,7 +53,7 @@ Each lesson leaves the site working. The old system keeps running until Lesson 9
 | --- | --- | --- | --- |
 | 0 | **Setup** | A `window-system-v2` branch, plus a manual test checklist of current behaviour: open/close/drag/Escape/taskbar for each window, on desktop and phone | The checklist exists, and it doubles as your regression test |
 | 1 | **Principles** | A "Window System" section in `CLAUDE.md` with your edited rules | You agree with every rule, and any you rejected are cut |
-| 2 | **Frame and sizes** | The `templates/partials/_window.html` macro and `static/css/windows.css` with the size presets and fit-to-screen limits | One partial renders through the macro and looks the same as before |
+| 2 | **Frame and sizes** | `statis/js/windows/frame.js`: `buildFrame(opts)` returns the frame's part (`root`, `titleBar`, `body`), plus `static/css/windows.css` with the size presets and fit-to-screen limits, and the module entry point `static/js/windows/index.js` loaded with `type="module"` | From the console, a frame with any title, icon, preset or custom size renders like the current windows, keeps its title bar visible when the content is too tall, and fits at phone width |
 | 3 | **`AppWindow` class** | `static/js/windows/app_window.js`: state machine, `el`, `signal`, `open/close/minimize/focus/center/resize`, and pointer-event dragging in place of `DragWindow` | You can create, drag (mouse and touch), focus and close a window from the console with no listeners left behind |
 | 4 | **Manager and duplicate protection** | `static/js/windows/manager.js`: `define`, `open`, the instances map, z-order, active window, events, `allowMultiple`/`maxInstances`/`stagger` | `open("x")` twice gives one window; with `allowMultiple` it gives two offset copies; the cap holds |
 | 5 | **Declarative wiring** | `static/js/windows/wiring.js`: one shared listener for `data-opens`, `data-window-close` and `data-desktop-icon`, with Escape closing the active window | Buttons work with no per-button JavaScript, including buttons inside windows loaded later |
@@ -76,8 +76,8 @@ Recommended: write the new files as **ES modules** (`<script type="module">`) an
 
 ## Progress
 
-- [ ] 0 — Setup
-- [ ] 1 — Principles
+- [√] 0 — Setup
+- [wip] 1 — Principles
 - [ ] 2 — Frame and sizes
 - [ ] 3 — `AppWindow` class
 - [ ] 4 — Manager and duplicate protection
