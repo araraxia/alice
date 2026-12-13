@@ -108,6 +108,8 @@ Public env vars are in `.env_public` (GE tax rate, Zahur fee, alchemy chances). 
 
 ## Window System
 
+**Status** — v2 is currently in progress, and the old system remains until migration.
+
 The website contains a modular window container system where HTML containers exist as windows that can be opened, closed, moved, minimized and re-opened. Windows can be focused where the are brought to front and are the target of any keybinds, such as pressing escape to close a window. Focused windows and unfocused windows are stylized differently. Windows tie into the menu bar system and the focus status tie together.
 
 **Rules**:
@@ -120,15 +122,15 @@ The website contains a modular window container system where HTML containers exi
    - Data-derived identifiers go in `data-*` attributes (`data-item-id`), not `id`.
    - Ids are allowed only on page-level singletons outside windows (taskbar, desktop icons, background canvas).
    - This applies to single-instance windows too: a stale callback from a closed instance must never touch the new one.
-4. Everything a window adds is removable: { signal } on every listener.
+4. Everything a window adds is removable: { signal } on every listener. Pass `win.signal` to listeners and fetches. Timers, observers and anything added outside the window are released in the widget's cleanup.
 5. HTML declares behavior; one delegated listener handles it. Buttons get attributes, not their own handlers.
    - Vocabulary: `data-opens="type"`, `data-window-close`, `data-window-minimize`, `data-desktop-icon`, `data-widget="name"`. Adding one is a design decision, not a convenience.
    - An attribute names one action and one target. Conditions, sequences or computed values belong in a widget.
-   - Extra data rides on the opener (`data-item-id`) and the type's `define()` reads it from `opts.opener`. No `onclick-"..."` attributes.
+   - Extra data rides on the opener (`data-item-id`). Wiring copies it into `opts.params`, and the type's `define()` reads only `params`, so opening from code works the same way. No `onclick-"..."` attributes.
    - Widgets never call `stopPropagation()`; use `preventDefault()` and wiring skips `defaultPrevented` events.
    - Use real `<button type="button">` elements so keyboard and form behaviour come for free.
 6. Prefer configuration to code: a new window is a define() entry, and sizes are presets or { width, height } that fit to screen to prevent sizes being ignored.
-7. A widget is a mount(el, ctx) that returns cleanup to prevent inline partial `<script>`s that never clean up. A widget is anything with listeners or times that live inside a window.
+7. A widget is a mount(el, ctx) that returns a cleanup function. Anything with listeners or timers is a widget, inside a window or on a page (taskbar, desktop icons). Partials contain no `<script>`.
 8. Components talk through events and public methods, rather than scripts reaching into window internals.
 9. The manager builds the frame; partials return content only.
    - The frame is the outer window, the title bar (icon, title, minimise/close) and the empty body box. Content is anything inside the body.
@@ -141,10 +143,30 @@ The website contains a modular window container system where HTML containers exi
     - Tap targets are at least 44px under `(pointer: coarse)`; enlarge the hit area, not the visible Win98 control.
     - Use `dvh`, not `vh`. Windows are clamped so the title bar stays reachable after drags, resizes and rotation.
     - Done means tested on a real phone (portrait and landscape), not only in DevTools device mode.
-11. Reopening never duplicates by accident. Opening a type that is already open (or still loading) focuses and returns the existing instance.
-    - Duplicates are opt-in per type: `allowMultiple: true`, with `maxInstances` as a safety cap and `stagger` for offset copies.
+11. Reopening never duplicates by accident. A window's identity is its type plus an optional `key`. Opening an identity that is already open (or still loading) focuses and returns the existing instance, restoring it if minimized.
+    - `key: (params) => value` allows one window per thing (price graph per item, editor per post). Keys are compared as strings, never change while the window is open, and must not be empty.
+    - Unlimited duplicates are opt-in per type: `allowMultiple: true` and `stagger` for offset copies. It can't be combined with `key`.
+    - `maxInstances` caps how many windows of a type can be open, keyed or not. At the cap, `open()` focuses the most recently used one and returns it.
     - `onReopen: "replace"` closes the existing instance and opens a fresh one instead of focusing it.
     - `disableOpener: true` disables the opening button while the window is open; it's off by default because focusing already prevents duplicates.
+12. Every window follows one lifecycle.
+    - `state` is `loading`, `ready`, `error` or `closed`; `minimized` is separate. `open()` returns the window immediately, and `win.ready` resolves when the first load ends, whatever the outcome.
+    - The frame appears at once, and loading and errors are shown inside it. Load errors are shown inside the window (see rule 13).
+    - Finishing a load never changes focus or restores a minimized window.
+    - Closing aborts loading, runs cleanup and is safe to call twice. A closed instance is never reused.
+    - When the active window closes or minimizes, the highest visible window becomes active.
+    - `closable: false` blocks the user (X, Escape, `data-window-close`), not code (`win.close()`)
+13. Errors share one panel. `errorPanel()` builds all error content; don't hand-build er ror markup or use `alert()`.
+    - show an error where it happened: load failures inside the window, form errors beside the form, background failures in a status line.
+    - Use `windows.open("error", { params: { title, message, detail, onRetry } })` only when a user's action fails and has no natural place to report it.
+    - Titles say what failed ("Couldn't save draft"). Messages are inserted as text, never HTML.
+    - Error windows never depend on a fetch.
 
-**Escape**: Escape closes the active window if it's closable; otherwise it does nothing.
+**Escape**: One listener in `wiring.js` handles Escape for windows. It calls `requestClose()` on the manager's active window and never falls through to another one.
+
+- X, Escape and `data-window-close` all call `win.requestClose()`, which respects `closable`. Code calls `win.close()`. Cleanup lives in `close()`, never in a button handler
+- Content that uses Escape itself (dropdowns, inline editors) handles it first and calls `preventDefault()`.
+- Keyboard focus follows the active window.
+- Index is `closable: false`. Start can minimize it.
+
 **Modules**: ES Modules plus a single window.windows bridge for inline template scripts.
