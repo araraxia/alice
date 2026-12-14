@@ -1,0 +1,54 @@
+.win {
+  --win-w: 500px;
+  --win-h: auto;
+  width: var(--win-w);
+  height: var(--win-h);
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100dvh - 8px);
+  max-height: calc(100dvh - 30px - 8px); /* Assumes 30px taskbar */
+  padding: 2px;
+  box-sizing: border-box;
+  /* Todo: Move the remaining window styling from index.css to windows.css */
+}
+.win-titlebar { 
+  flex: none; 
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  /* Todo: Add missing content from index.css. Double check that styling works with the modular/user created styles */
+}
+.win-body     { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+/* Todo: More stuff to add
+ .win.is-active .win-titlebar: the active colours, var(--titlebar-bg) and var(--titlebar-text).
+
+ .win-icon: flex: none and 16px × 16px.
+
+ .win-title: bold, 12px, and cut off with an ellipsis:
+
+
+.win-title {
+  flex: 1;
+  min-width: 0;  
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+ Touch tap areas: the @media (pointer: coarse) block from the lesson.
+ */
+
+.win[data-size="sm"] {
+  --win-w: 300px;
+}
+.win[data-size="md"] {
+  --win-w: 500px;
+}
+.win[data-size="lg"] {
+  --win-w: 700px;
+}
+.win[data-size="xl"] {
+  --win-w: 960px;
+}
