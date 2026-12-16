@@ -213,7 +213,7 @@ Some checklist rows record old bugs, such as duplicate windows. Where the checkl
 
 - [√] 0 — Setup
 - [√] 1 — Principles
-- [ ] 2 — Frame and sizes
+- [√] 2 — Frame and sizes
 - [ ] 3a — `AppWindow`: the window
 - [ ] 3b — `AppWindow`: loading and errors
 - [ ] 4 — Manager and duplicate protection

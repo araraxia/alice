@@ -20,6 +20,7 @@
 }
 
 .win:focus { outline: none; }
+.win[hidden] { display: none; }
 
 /* Title Bar */
 .win-titlebar { 
@@ -38,6 +39,7 @@
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
+  touch-action: none;
 }
 
 .win.is-active .win-titlebar {
