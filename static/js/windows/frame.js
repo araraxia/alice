@@ -1,4 +1,4 @@
-// statis/js/windows/frame.js
+// static/js/windows/frame.js
 
 const PRESETS = ["sm", "md", "lg", "xl"];
 
@@ -80,7 +80,7 @@ function titleButton(text, label, attribute) {
 function applySize(root, size) {
     if (typeof size === "string") {
         if (!PRESETS.includes(size)) {
-            throw new Error(`Unknown window size "${size}". Use ${PRESETS.join(" ")} or { width, height }.`)
+            throw new Error(`Unknown window size "${size}". Use ${PRESETS.join(", ")} or { width, height }.`)
         }
         root.dataset.size = size;
     } else {

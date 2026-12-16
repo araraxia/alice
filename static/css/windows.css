@@ -6,39 +6,98 @@
   position: fixed;
   display: flex;
   flex-direction: column;
-  max-width: calc(100dvh - 8px);
-  max-height: calc(100dvh - 30px - 8px); /* Assumes 30px taskbar */
+  max-width: calc(100dvw - 8px);
+  max-height: calc(100dvh - var(--taskbar-h, 30px) - 8px);
   padding: 2px;
   box-sizing: border-box;
-  /* Todo: Move the remaining window styling from index.css to windows.css */
+  color: var(--text);
+  background-color: var(--face);
+  font-family: "MS Sans Serif", sans-serif;
+  font-size: 11px;
+  border: 2px solid;
+  border-color: var(--highlight-alt) var(--shadow-dark) var(--shadow-dark) var(--highlight-alt);
+  box-shadow: var(--bevel-raised);
 }
+
+.win:focus { outline: none; }
+
+/* Title Bar */
 .win-titlebar { 
   flex: none; 
   display: flex;
   align-items: center;
   gap: 2px;
+  background: var(--titlebar-inactive-bg);
+  color: var(--titlebar-inactive-text);
+  padding: 0px 3px;
+  margin: 2px 3px 2px 2px;
   height: 20px;
-  /* Todo: Add missing content from index.css. Double check that styling works with the modular/user created styles */
+  border-bottom: 1px var(--face) solid;
+  cursor: move;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
-.win-body     { flex: 1 1 auto; min-height: 0; overflow: auto; }
 
-/* Todo: More stuff to add
- .win.is-active .win-titlebar: the active colours, var(--titlebar-bg) and var(--titlebar-text).
+.win.is-active .win-titlebar {
+  background: var(--titlebar-bg);
+  color: var(--titlebar-text);
+}
 
- .win-icon: flex: none and 16px × 16px.
+.win-titlebar:active {
+  cursor: grabbing;
+}
 
- .win-title: bold, 12px, and cut off with an ellipsis:
-
-
+/* Title Text */
 .win-title {
+  margin: 0;
+  margin-left: 4px;
   flex: 1;
-  min-width: 0;  
+  min-width: 0;
+  font-size: 12px;
+  font-weight: bold;
+  font-family: "MS Sans Serif", sans-serif;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
- Touch tap areas: the @media (pointer: coarse) block from the lesson.
- */
+
+/* Title Icon */
+.win-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  outline: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+.title-button {
+  min-width: 16px;
+  min-height: 16px;
+  max-width: 16px;
+  max-height: 16px;
+  padding: 0px;
+  font-size: 7px;
+  font-weight: bold;
+  border: 1px solid;
+  border-color: var(--highlight-alt) var(--shadow-mid) var(--shadow-border) var(--highlight-alt);
+  box-shadow:
+    inset 1px 1px 0px var(--highlight),
+    inset 1px 1px 0px var(--highlight-alt),
+    inset -1px -1px 0px var(--shadow),
+    inset -1px -1px 0px var(--shadow-mid);
+}
+
+
+.win-body { 
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto; 
+}
 
 .win[data-size="sm"] {
   --win-w: 300px;
@@ -51,4 +110,14 @@
 }
 .win[data-size="xl"] {
   --win-w: 960px;
+}
+
+@media (pointer: coarse) {
+  .win-titlebar .title-button + .title-button { margin-left: 28px; }
+  .win-titlebar button { position: relative; }
+  .win-titlebar button:after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+  }
 }
